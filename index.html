@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="generator" content="b2b-sales-support-redirect">
+<meta name="theme-color" content="#147975">
+<title>B2B Sales Support</title>
+<style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#eef7f6;font-family:-apple-system,"Noto Sans Thai",Tahoma,sans-serif;color:#1d3b3a}
+main{background:#fff;border-radius:16px;padding:28px 24px;width:min(88%,360px);text-align:center;box-shadow:0 4px 18px rgba(20,121,117,.12)}
+h1{font-size:1.2rem;margin:0 0 8px;color:#147975}
+p{margin:8px 0;line-height:1.6}
+small{color:#5c7573}
+.spin{width:32px;height:32px;margin:16px auto;border:4px solid #d3e9e7;border-top-color:#147975;border-radius:50%;animation:s 1s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation-duration:4s}}
+</style>
+</head>
+<body>
+<main>
+<h1>B2B Sales Support</h1>
+<div class="spin"></div>
+<p id="text" role="status">กำลังเปิดระบบ</p>
+<small id="when"></small>
+</main>
+<script>
+(function () {
+    'use strict';
+    var API = 'https://api.github.com/repos/m-asiyah/agm16-b2b/contents/url.json?ref=main';
+    var text = document.getElementById('text'), when = document.getElementById('when'), round = 0;
+    // the page the user was on, handed over by the old address
+    var path = /^#\/[A-Za-z0-9_\/-]*$/.test(location.hash) && location.hash.indexOf('//') < 0 ? location.hash.slice(1) : '/';
+
+    function timed(url, options) {
+        var stop = new AbortController(), timer = setTimeout(function () { stop.abort(); }, 8000);
+        return fetch(url, Object.assign({ cache: 'no-store', signal: stop.signal }, options)).finally(function () { clearTimeout(timer); });
+    }
+    function read(url, options) {
+        return timed(url, options).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (j) {
+            if (!/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(j.url)) throw new Error('address');
+            return j;
+        });
+    }
+    function enter(j) {
+        return timed(j.url + '/ping').then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+            if (t.indexOf('B2B-OK') !== 0) throw new Error('down');
+            location.replace(j.url + path);
+        });
+    }
+    function last(j) { when.textContent = 'ลิงก์ล่าสุดเมื่อ ' + new Date(j.updated).toLocaleString('th-TH'); return j; }
+
+    function go() {
+        round++;
+        // the copy on this site can be 10 minutes old; GitHub itself is asked only when that address does not answer
+        read('url.json?t=' + Date.now()).then(enter).catch(function () {
+            return read(API + '&t=' + Date.now(), { headers: { Accept: 'application/vnd.github.raw+json' } }).then(last).then(enter);
+        }).catch(function () {
+            text.textContent = navigator.onLine ? 'ระบบยังไม่พร้อม หน้านี้จะลองใหม่เอง ไม่ต้องปิด' : 'เครื่องของคุณไม่ได้เชื่อมต่ออินเทอร์เน็ต';
+            // slower after a few rounds: GitHub answers 60 questions per hour for one office
+            setTimeout(go, round < 4 ? 15000 : 60000);
+        });
+    }
+    go();
+})();
+</script>
+</body>
+</html>
