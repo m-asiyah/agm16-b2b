@@ -14,6 +14,9 @@ main{background:#fff;border-radius:16px;padding:28px 24px;width:min(88%,360px);t
 h1{font-size:1.2rem;margin:0 0 8px;color:#147975}
 p{margin:8px 0;line-height:1.6}
 small{color:#5c7573}
+button{display:block;width:100%;min-height:48px;margin:12px 0 0;border:1px solid #147975;border-radius:10px;background:#147975;color:#fff;font:inherit;font-weight:600;cursor:pointer}
+button+button{background:#fff;color:#147975}
+[hidden]{display:none}
 .spin{width:32px;height:32px;margin:16px auto;border:4px solid #d3e9e7;border-top-color:#147975;border-radius:50%;animation:s 1s linear infinite}
 @keyframes s{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.spin{animation-duration:4s}}
@@ -25,6 +28,8 @@ small{color:#5c7573}
 <div class="spin"></div>
 <p id="text" role="status">กำลังเปิดระบบ</p>
 <small id="when"></small>
+<div id="kept" hidden></div>
+<p><small>เวอร์ชัน 30/12/2569a</small></p>
 </main>
 <script>
 (function () {
@@ -34,20 +39,54 @@ small{color:#5c7573}
     // the page the user was on, handed over by the old address
     var path = /^#\/[A-Za-z0-9_\/-]*$/.test(location.hash) && location.hash.indexOf('//') < 0 ? location.hash.slice(1) : '/';
 
+    // addresses of the system that this device has opened, newest first: their pages may be kept on it
+    var ADDRESS = /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/, kept = document.getElementById('kept');
+    function opened() {
+        try { return JSON.parse(localStorage.getItem('b2b-opened') || '[]').filter(function (u) { return ADDRESS.test(u); }).slice(0, 3); } catch (e) { return []; }
+    }
+    function remember(url) {
+        try {
+            localStorage.setItem('b2b-opened', JSON.stringify([url].concat(opened().filter(function (u) { return u !== url; })).slice(0, 3)));
+            sessionStorage.removeItem('b2b-tried');
+        } catch (e) { /* private window */ }
+    }
+    /** The copy cannot be asked from here whether it exists, so it is opened by itself once; coming back shows the buttons. */
+    function offline() {
+        var list = opened(), tried = true;
+        if (!list.length) return;
+        try { tried = !!sessionStorage.getItem('b2b-tried'); sessionStorage.setItem('b2b-tried', '1'); } catch (e) { /* only the buttons */ }
+        kept.textContent = '';
+        list.forEach(function (url, i) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.textContent = i ? 'เปิดหน้าที่เก็บไว้จากลิงก์ก่อนหน้า' + (list.length > 2 ? ' ' + i : '') : 'เปิดแบบ Offline';
+            b.addEventListener('click', function () { location.href = url + path; });
+            kept.appendChild(b);
+        });
+        kept.hidden = false;
+        if (!tried) location.href = list[0] + path;
+    }
+
+    /** The first visit waits a moment until this page itself is kept on the device. */
+    function settled() {
+        if (!('serviceWorker' in navigator)) return Promise.resolve();
+        return Promise.race([navigator.serviceWorker.ready, new Promise(function (done) { setTimeout(done, 4000); })]);
+    }
     function timed(url, options) {
         var stop = new AbortController(), timer = setTimeout(function () { stop.abort(); }, 8000);
         return fetch(url, Object.assign({ cache: 'no-store', signal: stop.signal }, options)).finally(function () { clearTimeout(timer); });
     }
     function read(url, options) {
         return timed(url, options).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (j) {
-            if (!/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(j.url)) throw new Error('address');
+            if (!ADDRESS.test(j.url)) throw new Error('address');
             return j;
         });
     }
     function enter(j) {
         return timed(j.url + '/ping').then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
             if (t.indexOf('B2B-OK') !== 0) throw new Error('down');
-            location.replace(j.url + path);
+            remember(j.url);
+            return settled().then(function () { location.replace(j.url + path); });
         });
     }
     function last(j) { when.textContent = 'ลิงก์ล่าสุดเมื่อ ' + new Date(j.updated).toLocaleString('th-TH'); return j; }
@@ -59,10 +98,12 @@ small{color:#5c7573}
             return read(API + '&t=' + Date.now(), { headers: { Accept: 'application/vnd.github.raw+json' } }).then(last).then(enter);
         }).catch(function () {
             text.textContent = navigator.onLine ? 'ระบบยังไม่พร้อม หน้านี้จะลองใหม่เอง ไม่ต้องปิด' : 'เครื่องของคุณไม่ได้เชื่อมต่ออินเทอร์เน็ต';
+            offline();
             // slower after a few rounds: GitHub answers 60 questions per hour for one office
             setTimeout(go, round < 4 ? 15000 : 60000);
         });
     }
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () { /* private window */ });
     go();
 })();
 </script>
