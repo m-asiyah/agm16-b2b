@@ -31,6 +31,7 @@ main{position:relative}
 <div class="spin" id="spin"></div>
 <p id="text" role="status">กำลังเปิดระบบ</p>
 <button type="button" id="again" hidden>ลองใหม่</button>
+<button type="button" id="copy" hidden>คัดลอกลิงก์</button>
 </main>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <script>
@@ -105,15 +106,31 @@ main{position:relative}
     function leave() {
         spin.hidden = false; again.hidden = true; text.textContent = 'กำลังเปิดเบราว์เซอร์ของเครื่อง';
         if (!window.liff) return fail(say('เปิดเบราว์เซอร์ไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่'));
-        Promise.all([find(), liff.init({ liffId: LIFF_ID })]).then(function (all) {
-            var url = all[0] + '/file?key=' + wanted[1] + '&do=' + wanted[2];
-            spin.hidden = true; again.hidden = false; again.textContent = 'เปิดอีกครั้ง';
-            text.textContent = 'เปิดไฟล์ในเบราว์เซอร์ของเครื่องแล้ว ถ้ายังไม่เปิด กดปุ่มด้านล่าง';
-            away = true;
-            if (liff.isInClient()) liff.openWindow({ url: url, external: true });
-            else location.href = url + '&openExternalBrowser=1';   // the plain browser of LINE knows this one
+        find().then(function (address) {
+            link = address + '/file?key=' + wanted[1] + '&do=' + wanted[2];
+            return liff.init({ liffId: LIFF_ID }).then(function () {
+                spin.hidden = true; again.hidden = false; again.textContent = 'เปิดอีกครั้ง'; copy.hidden = false;
+                text.textContent = 'กำลังเปิดไฟล์ใน Chrome หรือ Safari ถ้าไม่เปิด กดเปิดอีกครั้ง หรือคัดลอกลิงก์ไปวางในเบราว์เซอร์';
+                away = true;
+                if (liff.isInClient()) liff.openWindow({ url: link, external: true });
+                else location.href = link + '&openExternalBrowser=1';   // the plain browser of LINE knows this one
+            }).catch(function () {   // LINE does not help: the person carries the link over
+                away = false; spin.hidden = true; again.hidden = false; copy.hidden = false;
+                text.textContent = 'LINE เปิดเบราว์เซอร์ให้ไม่ได้ กดคัดลอกลิงก์ แล้ววางใน Chrome หรือ Safari';
+            });
         }).catch(fail);
     }
+    var link = '', copy = document.getElementById('copy');
+    copy.addEventListener('click', function () {
+        var done = function () { text.textContent = 'คัดลอกแล้ว วางใน Chrome หรือ Safari ภายใน 10 นาที'; };
+        var old = function () {
+            var box = document.createElement('textarea');
+            box.value = link; document.body.appendChild(box); box.select();
+            if (document.execCommand('copy')) done(); else text.textContent = 'คัดลอกไม่สำเร็จ กรุณาลองใหม่';
+            box.remove();
+        };
+        if (navigator.clipboard) navigator.clipboard.writeText(link).then(done, old); else old();
+    });
     if (wanted) {
         var back = document.getElementById('back');
         back.hidden = false;
