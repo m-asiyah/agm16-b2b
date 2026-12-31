@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<!-- The page LINE opens: https://m-asiyah.github.io/agm16-b2b/line/ . Not published by the system: put it on GitHub by hand,
+     after the LIFF ID (App\Services\Line, page "ผู้ใช้และ LINE") has been written into "liff-id" below. The ID is not a secret. -->
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#147975">
+<meta name="liff-id" content="2013510224-jxALmgLw">
+<title>B2B Sales Support</title>
+<style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#eef7f6;font-family:-apple-system,"Noto Sans Thai",Tahoma,sans-serif;color:#1d3b3a}
+main{background:#fff;border-radius:22px;padding:28px 24px;width:min(88%,360px);text-align:center;box-shadow:0 4px 18px rgba(20,121,117,.12)}
+h1{font-size:1.2rem;margin:0 0 8px;color:#147975}
+p{margin:8px 0;line-height:1.6}
+button{display:block;width:100%;min-height:48px;margin:16px 0 0;border:0;border-radius:22px;background:#147975;color:#fff;font:inherit;font-weight:600;cursor:pointer}
+[hidden]{display:none}
+.spin{width:32px;height:32px;margin:16px auto;border:4px solid #d3e9e7;border-top-color:#147975;border-radius:50%;animation:s 1s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation-duration:4s}}
+</style>
+</head>
+<body>
+<main>
+<h1>B2B Sales Support</h1>
+<div class="spin" id="spin"></div>
+<p id="text" role="status">กำลังเปิดระบบ</p>
+<button type="button" id="again" hidden>ลองใหม่</button>
+</main>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script>
+(function () {
+    'use strict';
+    var LIFF_ID = document.querySelector('meta[name="liff-id"]').content;
+    var API = 'https://api.github.com/repos/m-asiyah/agm16-b2b/contents/url.json?ref=main';
+    var ADDRESS = /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/;
+    var text = document.getElementById('text'), spin = document.getElementById('spin'), again = document.getElementById('again');
+
+    /** An error whose words are meant for the user. */
+    function say(words) { var e = new Error(words); e.shown = true; return e; }
+    function timed(url, options) {
+        var stop = new AbortController(), timer = setTimeout(function () { stop.abort(); }, 12000);
+        return fetch(url, Object.assign({ cache: 'no-store', signal: stop.signal }, options)).finally(function () { clearTimeout(timer); });
+    }
+    /** The newest address of the system, but only when the system answers there. */
+    function read(url, options) {
+        return timed(url, options).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (j) {
+            if (!ADDRESS.test(j.url)) throw new Error('address');
+            return timed(j.url + '/ping').then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+                if (t.indexOf('B2B-OK') !== 0) throw new Error('down');
+                return j.url;
+            });
+        });
+    }
+    function find() {
+        // the copy on this site can be 10 minutes old; GitHub itself is asked only when that address does not answer
+        return read('../url.json?t=' + Date.now()).catch(function () {
+            return read(API + '&t=' + Date.now(), { headers: { Accept: 'application/vnd.github.raw+json' } });
+        }).catch(function () {
+            throw say(navigator.onLine ? 'ระบบยังไม่พร้อมใช้งาน กรุณาลองใหม่ภายหลัง' : 'เครื่องของคุณไม่ได้เชื่อมต่ออินเทอร์เน็ต');
+        });
+    }
+    /** Outside LINE an old token is replaced by signing in to LINE again, once. */
+    function renew() {
+        var tried = true;
+        try { tried = !!sessionStorage.getItem('b2b-line-tried'); sessionStorage.setItem('b2b-line-tried', '1'); } catch (e) { /* only the message */ }
+        if (liff.isInClient() || tried) return false;
+        liff.logout();
+        liff.login({ redirectUri: location.href });
+        return true;
+    }
+    function go() {
+        spin.hidden = false; again.hidden = true; text.textContent = 'กำลังเปิดระบบ';
+        if (!LIFF_ID) return fail(say('ยังไม่ได้ตั้งค่า LINE กรุณาแจ้งผู้ดูแลระบบ'));
+        if (!window.liff) return fail(say('เปิด LINE ไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่'));
+        liff.init({ liffId: LIFF_ID }).then(function () {
+            if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return null; }
+            var token = liff.getIDToken();
+            if (!token) throw say('LINE ไม่ได้ส่งข้อมูลยืนยันตัวตน กรุณาแจ้งผู้ดูแลระบบให้เปิดสิทธิ์ openid');
+            // which page of the system the menu asked for; the server accepts only pages it knows
+            var to = new URLSearchParams(location.search).get('to') || '/';
+            return find().then(function (url) {
+                return timed(url + '/api/line/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id_token: token, to: to }) }).then(function (r) {
+                    return r.json().catch(function () { return {}; }).then(function (j) {
+                        if (r.status === 401 && renew()) return;
+                        if (!r.ok || !/^[0-9a-f]{64}$/.test(j.code)) throw say(j.message || 'ระบบยังไม่พร้อมใช้งาน กรุณาลองใหม่ภายหลัง');
+                        try { sessionStorage.removeItem('b2b-line-tried'); } catch (e) { /* private window */ }
+                        location.replace(url + '/line/enter#' + j.code);
+                    });
+                });
+            });
+        }).catch(fail);
+    }
+    function fail(e) {
+        spin.hidden = true; again.hidden = false;
+        text.textContent = e && e.shown ? e.message : 'เปิดระบบไม่สำเร็จ กรุณาลองใหม่';
+    }
+    again.addEventListener('click', go);
+    go();
+})();
+</script>
+</body>
+</html>
