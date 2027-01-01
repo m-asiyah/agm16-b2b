@@ -42,6 +42,12 @@ main{position:relative}
     var ADDRESS = /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/;
     var text = document.getElementById('text'), spin = document.getElementById('spin'), again = document.getElementById('again');
 
+    /** The page of the system that the menu asked for. LINE passes it on inside liff.state at first; the server accepts only pages it knows. */
+    function target(query) {
+        var all = new URLSearchParams(query);
+        return all.get('to') || new URLSearchParams((all.get('liff.state') || '').replace(/^[^?]*\?/, '').replace(/#.*$/, '')).get('to') || '';
+    }
+    var asked = target(location.search);
     /** An error whose words are meant for the user. */
     function say(words) { var e = new Error(words); e.shown = true; return e; }
     function timed(url, options) {
@@ -83,8 +89,7 @@ main{position:relative}
             if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return null; }
             var token = liff.getIDToken();
             if (!token) throw say('LINE ไม่ได้ส่งข้อมูลยืนยันตัวตน กรุณาแจ้งผู้ดูแลระบบให้เปิดสิทธิ์ openid');
-            // which page of the system the menu asked for; the server accepts only pages it knows
-            var to = new URLSearchParams(location.search).get('to') || '/';
+            var to = target(location.search) || asked || '/';
             return find().then(function (url) {
                 return timed(url + '/api/line/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id_token: token, to: to }) }).then(function (r) {
                     return r.json().catch(function () { return {}; }).then(function (j) {
